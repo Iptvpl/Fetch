@@ -39,3 +39,4 @@ jobs:
           SOCKS_URL: ${{ secrets.SOCKS_URL }}
           GITHUB_REPOSITORY: ${{ github.repository }}
         run: python ctvp_github.py
+              basnet_github.py

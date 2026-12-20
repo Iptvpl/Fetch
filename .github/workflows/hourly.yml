@@ -1,3 +1,6 @@
+permissions:
+  contents: write
+  
 name: Run CTV automation hourly
 
 on:

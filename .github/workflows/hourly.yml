@@ -33,10 +33,17 @@ jobs:
         run: |
           python -c "import os; open('credentials.json', 'w').write(os.environ['GOOGLE_CREDENTIALS_JSON'])"
 
-      - name: Run Python script
+      - name: Run CTVP script
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SOCKS_URL: ${{ secrets.SOCKS_URL }}
           GITHUB_REPOSITORY: ${{ github.repository }}
         run: python ctvp_github.py
-              basnet_github.py
+
+      - name: Run Basnet script
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SOCKS_URL: ${{ secrets.SOCKS_URL }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: python basnet_github.py

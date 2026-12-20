@@ -41,7 +41,7 @@ LOCAL_FILE_PATH = os.environ.get("OUTPUT_M3U", "ctv.m3u")
 LOCAL_CRON_LOG  = os.environ.get("LOCAL_CRON_LOG", "Cloud tv log.txt")
 
 GITHUB_TOKEN   = os.environ.get("GITHUB_TOKEN", "")
-REPO_FULL_NAME = "Iptvpl/Py-to-Git"
+REPO_FULL_NAME = os.environ.get("GITHUB_REPOSITORY", "Iptvpl/Fetch")
 BRANCH         = "main"
 GIT_FILE_NAME  = "ctv.m3u"
 LOG_FILE_NAME  = "clog.txt"
@@ -405,39 +405,79 @@ def batch_write(ws, letter, updates):
 # GITHUB PUSH (direct — not through SOCKS proxy)
 # ============================================================
 def push_to_github(file_path):
+    """Create or update ctv.m3u and clog.txt in the configured GitHub repo."""
     if not GITHUB_TOKEN:
-        print("❌ GITHUB_TOKEN is empty. Skipping GitHub push.")
-        return
-    g    = Github(GITHUB_TOKEN)
-    repo = g.get_repo(REPO_FULL_NAME)
-    try:
-        with open(file_path, "r", encoding="utf-8") as f:
-            content = f.read()
-        try:
-            existing = repo.get_contents(GIT_FILE_NAME, ref=BRANCH)
-            repo.update_file(GIT_FILE_NAME, "Update IPTV ctv.m3u",
-                             content, existing.sha, branch=BRANCH)
-            print("✅ ctv.m3u updated on GitHub")
-        except Exception:
-            repo.create_file(GIT_FILE_NAME, "Create IPTV ctv.m3u",
-                             content, branch=BRANCH)
-            print("✅ ctv.m3u created on GitHub")
+        raise RuntimeError(
+            "GITHUB_TOKEN is empty. Ensure the workflow passes the built-in "
+            "${{ secrets.GITHUB_TOKEN }} and grants contents: write permission."
+        )
 
-        tz       = timezone(timedelta(hours=6))
-        run_time = datetime.now(tz).strftime("%Y-%m-%d %I:%M:%S %p")
-        new_line = f"{run_time} - Script ran\n"
-        try:
-            log_gh      = repo.get_contents(LOG_FILE_NAME, ref=BRANCH)
-            old_content = log_gh.decoded_content.decode()
-            repo.update_file(LOG_FILE_NAME, "Add new runtime entry",
-                             old_content + new_line, log_gh.sha, branch=BRANCH)
-            print("✅ clog.txt updated on GitHub")
-        except Exception:
-            repo.create_file(LOG_FILE_NAME, "Create clog.txt",
-                             new_line, branch=BRANCH)
-            print("✅ clog.txt created on GitHub")
-    except Exception as e:
-        print(f"❌ GitHub push failed: {e}")
+    if not os.path.isfile(file_path):
+        raise FileNotFoundError(f"M3U output file does not exist: {file_path}")
+
+    with open(file_path, "r", encoding="utf-8") as f:
+        content = f.read()
+
+    if not content.strip():
+        raise RuntimeError(f"M3U output file is empty: {file_path}")
+
+    print(f"[github] repository: {REPO_FULL_NAME}")
+    print(f"[github] branch: {BRANCH}")
+    print(f"[github] uploading {GIT_FILE_NAME} ({len(content)} characters)")
+
+    g = Github(GITHUB_TOKEN)
+    repo = g.get_repo(REPO_FULL_NAME)
+
+    # Only create the file when GitHub confirms it does not exist.
+    from github.GithubException import GithubException
+    try:
+        existing = repo.get_contents(GIT_FILE_NAME, ref=BRANCH)
+    except GithubException as e:
+        if e.status != 404:
+            raise RuntimeError(f"Could not check {GIT_FILE_NAME}: {e}") from e
+        repo.create_file(
+            GIT_FILE_NAME,
+            "Create/update IPTV playlist",
+            content,
+            branch=BRANCH,
+        )
+        print(f"[github] created {GIT_FILE_NAME} in {REPO_FULL_NAME}")
+    else:
+        repo.update_file(
+            GIT_FILE_NAME,
+            "Update IPTV playlist",
+            content,
+            existing.sha,
+            branch=BRANCH,
+        )
+        print(f"[github] updated {GIT_FILE_NAME} in {REPO_FULL_NAME}")
+
+    tz = timezone(timedelta(hours=6))
+    run_time = datetime.now(tz).strftime("%Y-%m-%d %I:%M:%S %p")
+    new_line = f"{run_time} - Script ran\n"
+
+    try:
+        log_file = repo.get_contents(LOG_FILE_NAME, ref=BRANCH)
+    except GithubException as e:
+        if e.status != 404:
+            raise RuntimeError(f"Could not check {LOG_FILE_NAME}: {e}") from e
+        repo.create_file(
+            LOG_FILE_NAME,
+            "Create runtime log",
+            new_line,
+            branch=BRANCH,
+        )
+        print(f"[github] created {LOG_FILE_NAME}")
+    else:
+        old_content = log_file.decoded_content.decode("utf-8")
+        repo.update_file(
+            LOG_FILE_NAME,
+            "Add runtime log entry",
+            old_content + new_line,
+            log_file.sha,
+            branch=BRANCH,
+        )
+        print(f"[github] updated {LOG_FILE_NAME}")
 
 
 def log_cron_run():
@@ -528,6 +568,8 @@ def run_all():
         url = clean_url(c_final.get(row, "").strip()) or "No link found"
         lines.append(f"{label}")
         lines.append(url)
+    output_dir = os.path.dirname(os.path.abspath(LOCAL_FILE_PATH))
+    os.makedirs(output_dir, exist_ok=True)
     with open(LOCAL_FILE_PATH, "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")
     print(f"✅ wrote {(len(lines) - 1) // 2} entries to {LOCAL_FILE_PATH}")

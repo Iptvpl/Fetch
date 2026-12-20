@@ -1,50 +1,41 @@
-name: Run CTV automation hourly
+
+name: CTV Fetch Automation
 
 on:
   schedule:
-    - cron: '7 * * * *'  # Every hour, at minute 7 (UTC)
+    - cron: '0 * * * *'
   workflow_dispatch:
 
 permissions:
   contents: write
 
-concurrency:
-  group: ctv-hourly
-  cancel-in-progress: false
-
 jobs:
-  run:
+  build:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+
     steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v5
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: '3.11'
-          cache: 'pip'
 
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Create Google service-account credentials
+      - name: Create Google credentials file
         env:
           GOOGLE_CREDENTIALS_JSON: ${{ secrets.GOOGLE_CREDENTIALS_JSON }}
         run: |
-          test -n "$GOOGLE_CREDENTIALS_JSON" || {
-            echo "Missing GOOGLE_CREDENTIALS_JSON repository secret"
-            exit 1
-          }
-          printf '%s' "$GOOGLE_CREDENTIALS_JSON" > credentials.json
-          chmod 600 credentials.json
+          python -c "import os; open('credentials.json', 'w').write(os.environ['GOOGLE_CREDENTIALS_JSON'])"
 
-      - name: Run automation
+      - name: Run Python script
         env:
-          GOOGLE_CREDENTIALS_FILE: credentials.json
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SOCKS_URL: ${{ secrets.SOCKS_URL }}
-          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
         run: python ctvp_github.py

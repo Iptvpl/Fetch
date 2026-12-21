@@ -53,7 +53,7 @@ REPO_FULL_NAME = os.environ.get(
 
 BRANCH = "main"
 GIT_FILE_NAME = "ctv.m3u"
-LOG_FILE_NAME = "clog.txt"
+LOG_FILE_NAME = "ctv_log.txt"
 
 MAX_WORKERS = 5
 HTTP_TIMEOUT = 20

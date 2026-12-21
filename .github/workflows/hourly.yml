@@ -3,7 +3,7 @@ name: TV Fetch Automation
 on:
   schedule:
     # Every hour at 15 minutes past (UTC)
-    - cron: '7 * * * *'
+    - cron: '*/15 * * * *'
   workflow_dispatch:
 
 permissions:

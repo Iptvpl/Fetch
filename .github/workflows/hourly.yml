@@ -2,8 +2,8 @@ name: TV Fetch Automation
 
 on:
   schedule:
-    # Skip minute :00 to avoid peak load; runs at :02, :07, :12, ...
-    - cron: '* * * * *'
+    # Every hour at 15 minutes past (UTC)
+    - cron: '15 * * * *'
   workflow_dispatch:
 
 permissions:
@@ -16,17 +16,15 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-
-    # Timeout must be SHORTER than the cron interval (5 min) so runs
-    # don't overlap and get evicted from the concurrency queue.
-    timeout-minutes: 4
+    timeout-minutes: 10
 
     env:
-      # Tell Google client libraries where to find the credentials file.
       GOOGLE_APPLICATION_CREDENTIALS: ${{ github.workspace }}/credentials.json
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       SOCKS_URL: ${{ secrets.SOCKS_URL }}
       GITHUB_REPOSITORY: ${{ github.repository }}
+      PYTHONUNBUFFERED: '1'
+      PIP_DISABLE_PIP_VERSION_CHECK: '1'
 
     steps:
       - name: Checkout repository
@@ -36,33 +34,39 @@ jobs:
         uses: actions/setup-python@v6
         with:
           python-version: '3.11'
-          cache: 'pip'
+          cache: pip
+          cache-dependency-path: requirements.txt
 
       - name: Install dependencies
-        run: pip install -r requirements.txt
+        run: |
+          python -m pip install -r requirements.txt
 
-      - name: Create Google credentials file
+      - name: Create Google credentials
         env:
           GOOGLE_CREDENTIALS_JSON: ${{ secrets.GOOGLE_CREDENTIALS_JSON }}
         run: |
           python - <<'PY'
-          import os, json
+          import os
+          import json
+
           raw = os.environ["GOOGLE_CREDENTIALS_JSON"]
-          data = json.loads(raw)  # validate JSON early
+          data = json.loads(raw)
+
           with open("credentials.json", "w", encoding="utf-8") as f:
               json.dump(data, f)
-          print("credentials.json written")
+
+          print("Google credentials configured.")
           PY
 
       - name: Run CTVP script
+        id: ctvp
         run: python ctvp_github.py
 
       - name: Run Basnet script
-        # Runs even if CTVP failed, so both fetchers get a chance.
-        if: always()
+        id: basnet
+        if: always() && steps.ctvp.outcome != 'cancelled'
         run: python basnet_github.py
 
-      - name: Remove credentials file
-        # Never leave secrets lying around in the workspace.
+      - name: Remove credentials
         if: always()
         run: rm -f credentials.json

@@ -92,7 +92,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SOCKS_URL: ${{ secrets.SOCKS_URL }}
           GITHUB_REPOSITORY: ${{ github.repository }}
-        run: python ctv.py
+        run: python ctvp_github.py
 
       - name: Run BTV script
         if: always()
@@ -100,4 +100,4 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SOCKS_URL: ${{ secrets.SOCKS_URL }}
           GITHUB_REPOSITORY: ${{ github.repository }}
-        run: python btv.py
+        run: python basnet_github.py

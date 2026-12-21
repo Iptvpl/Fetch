@@ -1,0 +1,103 @@
+
+name: TV
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+
+  workflow_dispatch:
+    inputs:
+      name:
+        description: 'Person running the workflow'
+        default: 'World'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: proxy-tv-fetch
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Fetch Proxy TV
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Validate Google credentials
+        env:
+          GOOGLE_CREDENTIALS_JSON: ${{ secrets.GOOGLE_CREDENTIALS_JSON }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+
+          raw = os.environ.get("GOOGLE_CREDENTIALS_JSON", "")
+
+          if not raw.strip():
+              raise SystemExit("Google credentials secret is missing.")
+
+          try:
+              credentials = json.loads(raw)
+          except json.JSONDecodeError as error:
+              raise SystemExit(f"Invalid Google credentials JSON: {error}")
+
+          if credentials.get("type") != "service_account":
+              raise SystemExit("Invalid service account credentials.")
+
+          print("Google credentials validated successfully.")
+          PY
+
+      - name: Create Google credentials file
+        env:
+          GOOGLE_CREDENTIALS_JSON: ${{ secrets.GOOGLE_CREDENTIALS_JSON }}
+        run: |
+          python -c "import os; open('credentials.json', 'w').write(os.environ['GOOGLE_CREDENTIALS_JSON'])"
+
+      - name: Validate SOCKS5 proxy
+        env:
+          SOCKS_URL: ${{ secrets.SOCKS_URL }}
+        run: |
+          python - <<'PY'
+          import os
+          from urllib.parse import urlparse
+
+          proxy = os.environ.get("SOCKS_URL", "")
+          parsed = urlparse(proxy)
+
+          if parsed.scheme not in ("socks5", "socks5h") or not parsed.hostname or not parsed.port:
+              raise SystemExit("SOCKS5 proxy is missing or invalid.")
+
+          print("SOCKS5 proxy configuration validated.")
+          PY
+
+      - name: Run CTV script
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SOCKS_URL: ${{ secrets.SOCKS_URL }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: python ctv.py
+
+      - name: Run BTV script
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SOCKS_URL: ${{ secrets.SOCKS_URL }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: python btv.py

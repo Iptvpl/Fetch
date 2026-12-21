@@ -1,0 +1,50 @@
+
+name: CTV Fetch Automation
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+      timezone: 'Asia/Dhaka'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Create Google credentials file
+        env:
+          GOOGLE_CREDENTIALS_JSON: ${{ secrets.GOOGLE_CREDENTIALS_JSON }}
+        run: |
+          python -c "import os; open('credentials.json', 'w').write(os.environ['GOOGLE_CREDENTIALS_JSON'])"
+
+      - name: Run CTVP script
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SOCKS_URL: ${{ secrets.SOCKS_URL }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: python ctvp_github.py
+
+      - name: Run Basnet script
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SOCKS_URL: ${{ secrets.SOCKS_URL }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: python basnet_github.py

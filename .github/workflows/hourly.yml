@@ -3,7 +3,7 @@ name: CTV Fetch Automation
 
 on:
   schedule:
-    - cron: '*/15 * * * *'
+    - cron: '2-59/5 * * * *'
       timezone: 'Asia/Dhaka'
   workflow_dispatch:
 
